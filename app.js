@@ -632,10 +632,47 @@
     });
     return lines.join("\n");
   }
+  // 고객에게 보내는 간단 목록: 단지·동별로 묶고, 한 줄에 '가격 층 향' (예: 4억 7,000 중층 남서향)
+  const floorClass = (u) => {
+    const f = String(u.floor || ""), n = parseInt(f, 10), t = parseInt(u.totalFloor, 10);
+    if (Number.isNaN(n)) return f.startsWith("저") ? "저층" : f.startsWith("중") ? "중층" : f.startsWith("고") ? "고층" : "";
+    if (!t) return `${n}층`;
+    if (n === t) return "탑층";
+    return n <= t / 3 ? "저층" : n <= (2 * t) / 3 ? "중층" : "고층";
+  };
+  function bkShortText() {
+    const groups = new Map();
+    curBk().items.forEach((it) => {
+      const u = unitById.get(it.unitId) || it.snap;
+      const head = `${String(u.complex || "").split(" ")[0]}${u.dong ? ` ${u.dong}동` : ""}`;
+      if (!groups.has(head)) groups.set(head, []);
+      groups.get(head).push(u);
+    });
+    const out = [];
+    groups.forEach((us, head) => {
+      const pys = new Set(us.map((u) => u.py).filter(Boolean));
+      out.push(head + (pys.size === 1 ? ` (${[...pys][0]}평)` : ""));
+      us.forEach((u) => {
+        const price = u.trade && u.trade !== "매매" ? `${u.trade} ${u.priceText}` : u.priceText;
+        out.push([price, floorClass(u), u.direction, pys.size > 1 && u.py ? `${u.py}평` : ""].filter(Boolean).join(" "));
+      });
+      out.push("");
+    });
+    return out.join("\n").trim();
+  }
+
   async function copyText(t) {
-    try { await navigator.clipboard.writeText(t); return true; } catch { /* 아래 방법 */ }
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); return true; }
+    } catch { /* 아래 방법 */ }
+    // 예전 방식 (일부 휴대폰 브라우저): 화면 밖 textarea 를 골라 복사. iOS 는 setSelectionRange 가 필요
     const ta = document.createElement("textarea");
-    ta.value = t; document.body.appendChild(ta); ta.select();
+    ta.value = t;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    try { ta.setSelectionRange(0, t.length); } catch { /* */ }
     let ok = false;
     try { ok = document.execCommand("copy"); } catch { /* */ }
     ta.remove();
@@ -651,7 +688,7 @@
     $("#bkSel").innerHTML = BK.list.map((x) =>
       `<option value="${esc(x.id)}"${x.id === b.id ? " selected" : ""}>${esc(x.name)} (${x.items.length})</option>`).join("");
     $("#bkDel").disabled = BK.list.length < 2;
-    $("#bkCopy").disabled = $("#bkCopyWork").disabled = $("#bkClear").disabled = $("#bkShare").disabled = !n;
+    $("#bkCopy").disabled = $("#bkCopyShort").disabled = $("#bkCopyWork").disabled = $("#bkClear").disabled = $("#bkShare").disabled = !n;
     $("#bkList").innerHTML = b.items.map((it, i) => {
       const cur = unitById.get(it.unitId), gone = goneById.get(it.unitId);
       const u = cur || { ...it.snap, reasons: [] };
@@ -798,6 +835,13 @@
       const b = curBk();
       if (!window.confirm(`'${b.name}'의 매물 ${b.items.length}건을 모두 뺄까요?`)) return;
       b.items = []; saveBk(); renderLists();
+    };
+    $("#bkCopyShort").onclick = async () => {
+      const text = bkShortText();
+      const ok = await copyText(text);
+      $("#bkMsg").textContent = ok ? "간단 목록을 복사했습니다." : "복사하지 못했습니다.";
+      if (!ok) window.prompt("아래 글을 길게 눌러 복사하세요", text);
+      setTimeout(() => { $("#bkMsg").textContent = ""; }, 4000);
     };
     $("#bkCopyWork").onclick = async () => {
       const ok = await copyText(bkText(true));
