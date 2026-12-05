@@ -75,6 +75,9 @@
       <span>~</span>
       <input id="fpRmax" inputmode="numeric" placeholder="최대">
     </div>
+    <h3>동 <span class="muted small">단지를 펼쳐 여러 개 선택 · 상단 그룹을 고르면 그 그룹 단지만</span>
+      <button id="fpDongClear" type="button" class="link-btn" hidden>동 선택 해제</button></h3>
+    <div id="fpDong" class="fp-dongs"></div>
     <h3>층수 <span class="muted small">여러 개 선택</span></h3>
     <div id="fpFloor" class="chips"></div>
     <h3>방 수 <span class="muted small">여러 개 선택</span></h3>
@@ -99,7 +102,6 @@
   <section id="tab-hot" class="tab" hidden>
     <div class="filters">
       <div id="fComplex" class="msel"></div>
-      <div id="fDong" class="msel"></div>
       <select id="fSupply"><option value="">세부 평형 전체</option></select>
       <select id="fOurs">
         <option value="">우리 매물 포함</option>
@@ -130,7 +132,6 @@
   <section id="tab-price" class="tab" hidden>
     <div class="filters">
       <div id="pComplex" class="msel"></div>
-      <div id="pDong" class="msel"></div>
       <select id="pSupply"><option value="">세부 평형 전체</option></select>
       <select id="pTrade" aria-label="거래">
         <option value="">거래 전체</option>

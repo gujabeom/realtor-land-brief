@@ -284,3 +284,10 @@ tr.group td { background: var(--bg); font-weight: 600; text-align: left; }
 .bk-ad-links a { color: var(--accent); text-decoration: none; } .bk-ad-links a:hover { text-decoration: underline; }
 @media (max-width: 520px) { .bk-ads { grid-column: 1 / -1; } }
 .msel-empty { padding: 8px 14px; margin: 0; }
+.fp-dongs { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.fp-dong { border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.fp-dong[open] { grid-column: 1 / -1; }
+.fp-dong summary { cursor: pointer; padding: 7px 0; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-dong summary .badge { margin-left: 4px; }
+.fp-dong .chips { padding-bottom: 10px; }
+.link-btn { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 13px; margin-left: 8px; text-decoration: underline; }

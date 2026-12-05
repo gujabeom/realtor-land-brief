@@ -44,7 +44,7 @@
   const DIRS = ["동", "남동", "서", "남서", "남", "북동", "북", "북서"];
   const TAGS = ["올수리·인테리어", "부분수리", "복층", "급매", "세안고", "로얄", "최상관리", "학교인근"];
   const emptyF = () => ({ trades: [], bands: [], pmin: null, pmax: null, rmin: null, rmax: null,
-    floors: [], rooms: [], baths: [], dirs: [], tags: [] });
+    floors: [], rooms: [], baths: [], dirs: [], tags: [], dongs: [] });
   let F = emptyF();
   // 층 구분: 1층 / 탑층 / 저층(아래 1/3, 1층 포함) / 중간층 / 고층(위 1/3, 탑층 포함). '저·중·고'로만 공개된 층도 반영
   const floorIs = (x, want) => {
@@ -62,10 +62,13 @@
   const cntIs = (v, want) => !want || (want === "4" ? v >= 4 : v === Number(want));
   // 층수·방 수·욕실 수: 여러 개 고르면 그중 하나라도 맞으면 (예: 저층 + 탑층)
   const anyOf = (list, test) => !list.length || list.some(test);
-  const passAttr = (x) => anyOf(F.floors, (w) => floorIs(x, w)) && anyOf(F.rooms, (w) => cntIs(x.rooms || 0, w)) &&
+  // 동: '단지번호|동' 으로 저장 (단지마다 동 번호가 겹칠 수 있어서)
+  const dongKey = (x) => `${x.complexId}|${x.dong}`;
+  const passDong = (x) => !F.dongs.length || F.dongs.includes(dongKey(x));
+  const passAttr = (x) => passDong(x) && anyOf(F.floors, (w) => floorIs(x, w)) && anyOf(F.rooms, (w) => cntIs(x.rooms || 0, w)) &&
     anyOf(F.baths, (w) => cntIs(x.baths || 0, w)) &&
     (!F.dirs.length || F.dirs.includes(x.dir)) && F.tags.every((t) => (x.tags || []).includes(t));
-  const attrOn = () => !!(F.floors.length || F.rooms.length || F.baths.length || F.dirs.length || F.tags.length);
+  const attrOn = () => !!(F.dongs.length || F.floors.length || F.rooms.length || F.baths.length || F.dirs.length || F.tags.length);
   const inGroupOnly = (x) => !groupIds || groupIds.has(x.complexId);
   const passBase = (x) => (!F.trades.length || F.trades.includes(x.trade)) &&
     (!F.bands.length || F.bands.includes(x.band));
@@ -80,7 +83,7 @@
   const inGroup = (x) => inGroupOnly(x) && passBase(x) && passPrice(x) && passAttr(x);
   const filterCount = () => (F.trades.length ? 1 : 0) + (F.bands.length ? 1 : 0) +
     (F.pmin != null || F.pmax != null ? 1 : 0) + (F.rmin != null || F.rmax != null ? 1 : 0) +
-    (F.floors.length ? 1 : 0) + (F.rooms.length ? 1 : 0) + (F.baths.length ? 1 : 0) + (F.dirs.length ? 1 : 0) + (F.tags.length ? 1 : 0);
+    (F.dongs.length ? 1 : 0) + (F.floors.length ? 1 : 0) + (F.rooms.length ? 1 : 0) + (F.baths.length ? 1 : 0) + (F.dirs.length ? 1 : 0) + (F.tags.length ? 1 : 0);
 
   // ---------- 복호화 ----------
   async function deriveKey(password, salt, iter) {
@@ -228,7 +231,7 @@
     };
     apply();
     // 그룹(큰 분류)을 바꾸면 급매 탭의 단지·세부 평형 선택은 초기화
-    const LOCAL = ["#fComplex", "#fDong", "#fSupply", "#pComplex", "#pDong", "#pSupply"];
+    const LOCAL = ["#fComplex", "#fSupply", "#pComplex", "#pSupply"];
     const hasLocal = () => LOCAL.some((id) => ($(id)._sel ? $(id)._sel.size : $(id).value));
     const resetLocal = () => {
       LOCAL.forEach((id) => { if ($(id)._sel) $(id)._sel.clear(); else $(id).value = ""; });
@@ -240,6 +243,12 @@
       apply();
       if (sel.value === "") store.del(GROUP_STORE); else store.set(GROUP_STORE, groups[Number(sel.value)].name);
       resetLocal();
+      // 다른 그룹 단지의 동 선택은 풀기 (남겨 두면 목록이 비어 버림)
+      if (groupIds && F.dongs.length) {
+        const keep = F.dongs.filter((k) => groupIds.has(Number(k.split("|")[0])));
+        if (keep.length !== F.dongs.length) { F.dongs = keep; saveFilter(); }
+      }
+      drawFilter();
       renderLists();
     };
     // 같은 그룹을 다시 골라도 초기화 (PC 브라우저: 목록을 열고 닫는 두 번째 클릭으로 판단)
@@ -283,6 +292,7 @@
         floors: [].concat(f.floors || f.floor || []).filter((v) => FLOORS.includes(v)),
         rooms: [].concat(f.rooms || []).filter((v) => COUNTS.some((c) => c[0] === v)),
         baths: [].concat(f.baths || []).filter((v) => COUNTS.some((c) => c[0] === v)),
+        dongs: (f.dongs || []).filter((d) => typeof d === "string" && d.includes("|")),
         dirs: (f.dirs || []).filter((d) => DIRS.includes(d)), tags: (f.tags || []).filter((t) => TAGS.includes(t)) };
     } catch { /* 기본값 */ }
   }
@@ -322,6 +332,7 @@
         b.onclick = () => { if (b.dataset.v) toggle(key, b.dataset.v); else { F[key] = []; filterChanged(); } };
       });
     };
+    drawDongFilter();
     multi($("#fpFloor"), "floors", FLOORS.map((v) => [v, v]));
     multi($("#fpRooms"), "rooms", COUNTS);
     multi($("#fpBaths"), "baths", COUNTS);
@@ -346,6 +357,10 @@
     if (F.pmin != null || F.pmax != null) parts.push(`${manText(F.pmin) || "0"} ~ ${manText(F.pmax) || ""}`.trim());
     if (F.rmin != null || F.rmax != null) parts.push(`월세 ${F.rmin ?? 0} ~ ${F.rmax ?? ""}`.trim());
     const cnt = (l) => l.map((v) => (v === "4" ? "4개 이상" : v + "개")).join("·");
+    if (F.dongs.length) {
+      const ds = F.dongs.map((k) => k.split("|")[1] + "동");
+      parts.push(ds.length <= 4 ? ds.join("·") : `${ds.slice(0, 3).join("·")} 외 ${ds.length - 3}개 동`);
+    }
     if (F.floors.length) parts.push(F.floors.join("·"));
     if (F.rooms.length) parts.push(`방 ${cnt(F.rooms)}`);
     if (F.baths.length) parts.push(`욕실 ${cnt(F.baths)}`);
@@ -364,6 +379,29 @@
   function resetFilter() {
     F = emptyF();
     filterChanged();
+  }
+  // 동 필터: 단지별로 접어 두고(고른 동이 있는 단지는 펼침), 상단 그룹을 고르면 그 그룹 단지만 보여 줌
+  function drawDongFilter() {
+    const byC = new Map();
+    (data.units || []).forEach((r) => {
+      if (!r[12] || (groupIds && !groupIds.has(r[0]))) return;
+      if (!byC.has(r[0])) byC.set(r[0], new Set());
+      byC.get(r[0]).add(String(r[12]));
+    });
+    const order = (data.complexOrder || []).map((c) => [c.id, c.name]);
+    const rows = order.filter(([id]) => byC.has(id));
+    const open = new Set(F.dongs.map((k) => Number(k.split("|")[0])));
+    $("#fpDong").innerHTML = rows.map(([id, name]) => {
+      const dongs = [...byC.get(id)].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b));
+      const n = dongs.filter((d) => F.dongs.includes(`${id}|${d}`)).length;
+      return `<details class="fp-dong"${open.has(id) ? " open" : ""}>
+        <summary>${esc(name)}${n ? ` <span class="badge">${n}</span>` : ""}</summary>
+        <div class="chips">${dongs.map((d) => `<button type="button" aria-pressed="${F.dongs.includes(`${id}|${d}`)}" data-k="${esc(`${id}|${d}`)}">${esc(d)}동</button>`).join("")}</div>
+      </details>`;
+    }).join("") || `<p class="muted small">동 정보가 없습니다.</p>`;
+    $("#fpDong").querySelectorAll("button").forEach((b) => { b.onclick = () => toggle("dongs", b.dataset.k); });
+    $("#fpDongClear").hidden = !F.dongs.length;
+    $("#fpDongClear").onclick = () => { F.dongs = []; filterChanged(); };
   }
   function filterChanged() { saveFilter(); drawFilter(); renderLists(); }
   function setupFilter() {
@@ -426,7 +464,7 @@
     }));
     // 단지별 카드: 활성 매물(units) · 어제 변동을 필터 조건으로 집계
     const units = (data.units || []).map((r) => ({ complexId: r[0], trade: r[1], band: r[2], price: r[3], rent: r[4],
-      floor: r[5], totalFloor: r[6], rooms: r[7], baths: r[8], dir: r[9], tags: r[10] ? String(r[10]).split("·") : [] }))
+      floor: r[5], totalFloor: r[6], rooms: r[7], baths: r[8], dir: r[9], tags: r[10] ? String(r[10]).split("·") : [], dong: r[12] || "" }))
       .filter(inGroup);
     const news = (data.new || []).filter(inGroup), drops = (data.drops || []).filter(inGroup),
       gone = (data.gone || []).filter(inGroup);
@@ -473,7 +511,6 @@
   const goTab = (name) => document.querySelector(`.tabs button[data-tab="${name}"]`).click();
   function showInPrice(name, trade) {
     $("#pComplex")._sel = new Set([name]);
-    $("#pDong")._sel = new Set();
     $("#pSupply").value = ""; $("#pOurs").value = ""; $("#pTrade").value = trade; $("#prSort").value = "price";
     renderUnitTab(PRICE_TAB);
     goTab("price");
@@ -904,10 +941,8 @@
   }
 
   // 급매 탭과 가격 탭: 같은 매물 목록을 정렬만 달리해서 보여 준다
-  const dongKey = (h) => `${h.complex}|${h.dong}`;
-  const shortName = (c) => String(c).split(" ")[0];   // '가락9단지 신동아·파밀리에' → '가락9단지'
-  const HOT_TAB = { c: "#fComplex", d: "#fDong", s: "#fSupply", o: "#fOurs", sort: "#hotSort", list: "#hotList", count: "#hotCount" };
-  const PRICE_TAB = { c: "#pComplex", d: "#pDong", s: "#pSupply", o: "#pOurs", t: "#pTrade", sort: "#prSort", list: "#prList", count: "#prCount" };
+  const HOT_TAB = { c: "#fComplex", s: "#fSupply", o: "#fOurs", sort: "#hotSort", list: "#hotList", count: "#hotCount" };
+  const PRICE_TAB = { c: "#pComplex", s: "#pSupply", o: "#pOurs", t: "#pTrade", sort: "#prSort", list: "#prList", count: "#prCount" };
   const TRADE_ORDER = { 매매: 0, 전세: 1, 월세: 2, 단기임대: 3 };
   const byPrice = (a, b) => (TRADE_ORDER[a.trade] ?? 9) - (TRADE_ORDER[b.trade] ?? 9) ||
     (a.price || 0) - (b.price || 0) || (a.rent || 0) - (b.rent || 0) || (b.score || 0) - (a.score || 0);
@@ -928,10 +963,8 @@
     let shown = PAGE;
     const apply = (keep) => {
       if (!keep) shown = PAGE;
-      const cs = $(T.c)._sel || new Set(), ds = $(T.d)._sel || new Set();
-      const s = $(T.s).value, o = $(T.o).value, t = T.t ? $(T.t).value : "";
-      const rows = all.filter((h) => (!cs.size || cs.has(h.complex)) && (!ds.size || ds.has(dongKey(h))) &&
-        (!s || String(h.supply) === s) &&
+      const cs = $(T.c)._sel || new Set(), s = $(T.s).value, o = $(T.o).value, t = T.t ? $(T.t).value : "";
+      const rows = all.filter((h) => (!cs.size || cs.has(h.complex)) && (!s || String(h.supply) === s) &&
         (!t || h.trade === t || (t === "월세" && h.trade === "단기임대")) &&
         (!o || (o === "only" ? h.ours : !h.ours)));
       if ($(T.sort).value === "price") rows.sort(byPrice);   // 아니면 점수순 (hotList 순서)
@@ -943,23 +976,7 @@
       const m = $(T.list).querySelector(".more-btn");
       if (m) m.onclick = () => { shown += PAGE; apply(true); };
     };
-    // 동 선택: 고른 단지의 동만 (단지를 안 고르면 전체 단지의 동). 단지 순서 → 동 번호 순
-    const drawDong = () => {
-      const cs = $(T.c)._sel || new Set(), seen = new Map();
-      all.forEach((h) => {
-        if (!h.dong || (cs.size && !cs.has(h.complex))) return;
-        const k = dongKey(h);
-        if (!seen.has(k)) seen.set(k, { k, c: h.complex, d: String(h.dong) });
-      });
-      const ci = (c) => { const i = names.indexOf(c); return i < 0 ? 999 : i; };
-      const list = [...seen.values()].sort((a, b) => ci(a.c) - ci(b.c) ||
-        (parseInt(a.d, 10) || 0) - (parseInt(b.d, 10) || 0) || a.d.localeCompare(b.d));
-      const one = cs.size === 1;
-      multiSelect($(T.d), list.map((x) => [x.k, one ? `${x.d}동` : `${x.d}동 · ${shortName(x.c)}`]), "전체 동",
-        () => apply(false), "개 동");
-    };
-    multiSelect($(T.c), names, "전체 단지", () => { drawDong(); apply(false); });
-    drawDong();
+    multiSelect($(T.c), names, "전체 단지", () => apply(false));
     [T.s, T.o, T.t, T.sort].filter(Boolean).forEach((id) => { $(id).onchange = () => apply(false); });
     apply(false);
   }
