@@ -228,7 +228,7 @@
     };
     apply();
     // 그룹(큰 분류)을 바꾸면 급매 탭의 단지·세부 평형 선택은 초기화
-    const LOCAL = ["#fComplex", "#fSupply", "#pComplex", "#pSupply"];
+    const LOCAL = ["#fComplex", "#fDong", "#fSupply", "#pComplex", "#pDong", "#pSupply"];
     const hasLocal = () => LOCAL.some((id) => ($(id)._sel ? $(id)._sel.size : $(id).value));
     const resetLocal = () => {
       LOCAL.forEach((id) => { if ($(id)._sel) $(id)._sel.clear(); else $(id).value = ""; });
@@ -473,6 +473,7 @@
   const goTab = (name) => document.querySelector(`.tabs button[data-tab="${name}"]`).click();
   function showInPrice(name, trade) {
     $("#pComplex")._sel = new Set([name]);
+    $("#pDong")._sel = new Set();
     $("#pSupply").value = ""; $("#pOurs").value = ""; $("#pTrade").value = trade; $("#prSort").value = "price";
     renderUnitTab(PRICE_TAB);
     goTab("price");
@@ -813,17 +814,20 @@
   }
 
   // 여러 개 고르는 단지 선택 칸 (버튼 + 체크 목록). el._sel = 고른 단지 이름 Set (비면 전체)
-  function multiSelect(el, names, label, onChange) {
+  function multiSelect(el, items, label, onChange, unit = "곳") {
+    const opts = items.map((x) => (Array.isArray(x) ? x : [x, x]));   // [값, 표시]
+    const names = opts.map((o) => o[0]), lab = new Map(opts);
     el._sel = new Set([...(el._sel || [])].filter((n) => names.includes(n)));
     const text = () => {
       const n = el._sel.size, first = names.find((x) => el._sel.has(x));
-      return !n ? label : n === 1 ? first : `${first} 외 ${n - 1}곳`;
+      return !n ? label : n === 1 ? lab.get(first) : `${lab.get(first)} 외 ${n - 1}${unit}`;
     };
     const wasOpen = el.querySelector(".msel-pop") && !el.querySelector(".msel-pop").hidden;
     el.innerHTML = `<button type="button" class="msel-btn${el._sel.size ? " on" : ""}" aria-haspopup="true">${esc(text())}</button>
       <div class="msel-pop"${wasOpen ? "" : " hidden"}>
         <label class="msel-all"><input type="checkbox" data-v=""${el._sel.size ? "" : " checked"}> ${esc(label)}</label>
-        ${names.map((n) => `<label><input type="checkbox" data-v="${esc(n)}"${el._sel.has(n) ? " checked" : ""}> ${esc(n)}</label>`).join("")}
+        ${opts.map(([n, t]) => `<label><input type="checkbox" data-v="${esc(n)}"${el._sel.has(n) ? " checked" : ""}> ${esc(t)}</label>`).join("") ||
+          `<p class="muted small msel-empty">고를 항목이 없습니다.</p>`}
       </div>`;
     const pop = el.querySelector(".msel-pop");
     el.querySelector(".msel-btn").onclick = (e) => {
@@ -837,7 +841,7 @@
         const v = cb.dataset.v;
         if (!v) el._sel.clear();
         else if (cb.checked) el._sel.add(v); else el._sel.delete(v);
-        multiSelect(el, names, label, onChange);   // 목록은 열어 둔 채로 다시 그림
+        multiSelect(el, items, label, onChange, unit);   // 목록은 열어 둔 채로 다시 그림
         onChange();
       };
     });
@@ -900,8 +904,10 @@
   }
 
   // 급매 탭과 가격 탭: 같은 매물 목록을 정렬만 달리해서 보여 준다
-  const HOT_TAB = { c: "#fComplex", s: "#fSupply", o: "#fOurs", sort: "#hotSort", list: "#hotList", count: "#hotCount" };
-  const PRICE_TAB = { c: "#pComplex", s: "#pSupply", o: "#pOurs", t: "#pTrade", sort: "#prSort", list: "#prList", count: "#prCount" };
+  const dongKey = (h) => `${h.complex}|${h.dong}`;
+  const shortName = (c) => String(c).split(" ")[0];   // '가락9단지 신동아·파밀리에' → '가락9단지'
+  const HOT_TAB = { c: "#fComplex", d: "#fDong", s: "#fSupply", o: "#fOurs", sort: "#hotSort", list: "#hotList", count: "#hotCount" };
+  const PRICE_TAB = { c: "#pComplex", d: "#pDong", s: "#pSupply", o: "#pOurs", t: "#pTrade", sort: "#prSort", list: "#prList", count: "#prCount" };
   const TRADE_ORDER = { 매매: 0, 전세: 1, 월세: 2, 단기임대: 3 };
   const byPrice = (a, b) => (TRADE_ORDER[a.trade] ?? 9) - (TRADE_ORDER[b.trade] ?? 9) ||
     (a.price || 0) - (b.price || 0) || (a.rent || 0) - (b.rent || 0) || (b.score || 0) - (a.score || 0);
@@ -922,8 +928,10 @@
     let shown = PAGE;
     const apply = (keep) => {
       if (!keep) shown = PAGE;
-      const cs = $(T.c)._sel || new Set(), s = $(T.s).value, o = $(T.o).value, t = T.t ? $(T.t).value : "";
-      const rows = all.filter((h) => (!cs.size || cs.has(h.complex)) && (!s || String(h.supply) === s) &&
+      const cs = $(T.c)._sel || new Set(), ds = $(T.d)._sel || new Set();
+      const s = $(T.s).value, o = $(T.o).value, t = T.t ? $(T.t).value : "";
+      const rows = all.filter((h) => (!cs.size || cs.has(h.complex)) && (!ds.size || ds.has(dongKey(h))) &&
+        (!s || String(h.supply) === s) &&
         (!t || h.trade === t || (t === "월세" && h.trade === "단기임대")) &&
         (!o || (o === "only" ? h.ours : !h.ours)));
       if ($(T.sort).value === "price") rows.sort(byPrice);   // 아니면 점수순 (hotList 순서)
@@ -935,7 +943,23 @@
       const m = $(T.list).querySelector(".more-btn");
       if (m) m.onclick = () => { shown += PAGE; apply(true); };
     };
-    multiSelect($(T.c), names, "전체 단지", () => apply(false));
+    // 동 선택: 고른 단지의 동만 (단지를 안 고르면 전체 단지의 동). 단지 순서 → 동 번호 순
+    const drawDong = () => {
+      const cs = $(T.c)._sel || new Set(), seen = new Map();
+      all.forEach((h) => {
+        if (!h.dong || (cs.size && !cs.has(h.complex))) return;
+        const k = dongKey(h);
+        if (!seen.has(k)) seen.set(k, { k, c: h.complex, d: String(h.dong) });
+      });
+      const ci = (c) => { const i = names.indexOf(c); return i < 0 ? 999 : i; };
+      const list = [...seen.values()].sort((a, b) => ci(a.c) - ci(b.c) ||
+        (parseInt(a.d, 10) || 0) - (parseInt(b.d, 10) || 0) || a.d.localeCompare(b.d));
+      const one = cs.size === 1;
+      multiSelect($(T.d), list.map((x) => [x.k, one ? `${x.d}동` : `${x.d}동 · ${shortName(x.c)}`]), "전체 동",
+        () => apply(false), "개 동");
+    };
+    multiSelect($(T.c), names, "전체 단지", () => { drawDong(); apply(false); });
+    drawDong();
     [T.s, T.o, T.t, T.sort].filter(Boolean).forEach((id) => { $(id).onchange = () => apply(false); });
     apply(false);
   }

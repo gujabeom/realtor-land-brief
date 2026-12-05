@@ -283,3 +283,4 @@ tr.group td { background: var(--bg); font-weight: 600; text-align: left; }
 .bk-ad-links { display: flex; gap: 8px; white-space: nowrap; }
 .bk-ad-links a { color: var(--accent); text-decoration: none; } .bk-ad-links a:hover { text-decoration: underline; }
 @media (max-width: 520px) { .bk-ads { grid-column: 1 / -1; } }
+.msel-empty { padding: 8px 14px; margin: 0; }
