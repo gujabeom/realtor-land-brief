@@ -6,6 +6,12 @@
 <meta name="robots" content="noindex, nofollow">
 <title>단지 브리핑</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="단지 브리핑">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,6 +25,7 @@
     </div>
     <label class="check"><input id="remember" type="checkbox" checked> 이 기기에서 기억</label>
     <button id="unlockBtn" type="submit">열기</button>
+    <button data-install class="lock-install" type="button" hidden>앱 설치</button>
     <p id="lockMsg" class="error" role="alert"></p>
   </form>
 </main>
@@ -27,7 +34,8 @@
   <header class="top">
     <div class="top-row">
       <h1>단지 브리핑</h1>
-      <button id="lockBtn" class="ghost" type="button">로그아웃</button>
+      <span class="top-btns"><button data-install class="ghost" type="button" hidden>앱 설치</button>
+      <button id="lockBtn" class="ghost" type="button">로그아웃</button></span>
     </div>
     <div class="sub-row">
       <p id="asof" class="muted"></p>
@@ -299,6 +307,7 @@
 </dialog>
 
 <script src="qrcode.js"></script>
+<script src="pwa.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
